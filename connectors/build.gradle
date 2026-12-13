@@ -1,0 +1,13 @@
+dependencies {
+    api project(':common')
+    api project(':agent-core')
+    implementation 'org.slf4j:slf4j-api'
+    implementation 'org.springframework:spring-web'
+    implementation 'io.github.resilience4j:resilience4j-retry'
+    implementation 'io.github.resilience4j:resilience4j-circuitbreaker'
+    implementation 'io.micrometer:micrometer-core'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+    testImplementation 'org.mockito:mockito-junit-jupiter'
+}

@@ -1,0 +1,92 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'agent-core/**'
+      - 'cli/**'
+      - 'common/**'
+      - 'connectors/**'
+      - 'review-worker/**'
+      - 'webhook-ingress/**'
+      - 'Dockerfile'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - '.github/workflows/deploy.yml'
+      - 'deploy/helm/**'
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,format=long
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1 # Change to your region
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --name pr-review-agent-prod --region us-east-1
+
+      - name: Deploy Helm Chart
+        run: |
+          helm upgrade --install pr-review-agent ./deploy/helm/pr-review-agent \
+            --namespace default \
+            --set image.repository=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }} \
+            --set image.tag=sha-${{ github.sha }} \
+            --set appConfig.postingEnabled="true" \
+            --set secrets.githubToken=${{ secrets.PR_REVIEW_GITHUB_TOKEN }} \
+            --set secrets.openaiApiKey=${{ secrets.OPENAI_API_KEY }} \
+            --set secrets.databasePassword=${{ secrets.DATABASE_PASSWORD }} \
+            --set secrets.managementPassword=${{ secrets.MANAGEMENT_PASSWORD }} \
+            --set secrets.webhookSecret=${{ secrets.WEBHOOK_SECRET }} \
+            --wait

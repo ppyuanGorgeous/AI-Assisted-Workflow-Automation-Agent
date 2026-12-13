@@ -1,0 +1,20 @@
+{
+  "title": "Prevent duplicate invoice processing",
+  "body": "Adds an idempotency check before charging an invoice.",
+  "author": "fixture-user",
+  "baseSha": "1111111111111111111111111111111111111111",
+  "headSha": "2222222222222222222222222222222222222222",
+  "diff": "diff --git a/src/InvoiceService.java b/src/InvoiceService.java\n+if (repository.exists(key)) { return; }\n+paymentClient.charge(invoice);",
+  "files": [
+    {
+      "path": "src/InvoiceService.java",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "patch": "+if (repository.exists(key)) { return; }\n+paymentClient.charge(invoice);"
+    }
+  ],
+  "contents": {
+    "src/InvoiceService.java": "public final class InvoiceService {\n    void process(String key, Invoice invoice) {\n        if (repository.exists(key)) { return; }\n        paymentClient.charge(invoice);\n    }\n}"
+  }
+}
